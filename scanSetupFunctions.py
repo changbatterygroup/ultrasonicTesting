@@ -1,8 +1,10 @@
-# A set of functions to run in order to set parameters for a scan
-# This includes:
-#   singlePulseMeasure - turns on pulser, takes a measurement with the picoscope at given parameters, outputs a plot
-#   repositionEnder - connects to Ender, moves, and disconnects so that it can be positioned at the starting point of a scan
-# This interface should be improved to better match setup protocols
+'''
+A set of functions to run in order to set parameters for a scan
+This includes:
+  singlePulseMeasure - turns on pulser, takes a measurement with the picoscope at given parameters, outputs a plot
+  repositionEnder - connects to Ender, moves, and disconnects so that it can be positioned at the starting point of a scan
+This interface should be improved to better match setup protocols
+'''
 import ultratekPulser as utp
 import scanner as sc
 import matplotlib
@@ -15,20 +17,17 @@ from scipy.signal import butter, sosfiltfilt
 
 
 
-
-# Function to test collection parameters
-# Inputs: instrument ports dict and parameter dict defined at top of script
-# Outputs: Plot of pulse data received by the picoscope
-# Outline: connects to pulser, picoscope, turns on pulser, sets up picoscope measurement, collects data, closes connections, plots data
 def singlePulseMeasure(params):
-
-    # if not using GUI, set matplotlib backend to 'Tk'
-    # TODO: this is done for compatibility with the linux computer, but Qt5 SHOULD work there too...
-    if params['gui'] == False:
+    '''
+    Function to test collection parameters
+    Inputs: instrument ports dict and parameter dict defined at top of script
+    Outputs: Plot of pulse data received by the picoscope
+    Outline: connects to pulser, picoscope, turns on pulser, sets up picoscope measurement, collects data, closes connections, plots data
+    '''    
+    if params['gui'] == False: # if not using GUI, set matplotlib backend to 'Tk'. TODO: this is done for compatibility with the linux computer, but Qt5 SHOULD work there too...
         matplotlib.use('TkAgg')
-
-    # connect to multiplexer, if applicable
-    if params['multiplexer']:
+   
+    if params['multiplexer']: # connect to multiplexer, if applicable
         multiplexer = mux.Mux(params)
     else:
         multiplexer = None
@@ -39,19 +38,22 @@ def singlePulseMeasure(params):
     # Connect to picoscope & Set up pico measurement
     pico = picoscope.Picoscope(params, pulser)
 
-    # Adjust pulser pulsewidth
+    # Set the number of half cycles if using tone burst pulser
+    if pulser.type == 'tone burst': pulser.setHalfCycles(params['halfCycles'])
+
+    # Adjust pulser pulsewidth TODO: maybe change this in picoscop.py instead
     pulser.setFrequency(params['transducerFrequency'])
     pulser.setPassband((params['pulserPassband']))
     pulser.setVoltage(params['pulserVoltage'])
-
-    # Set the number of half cycles if using tone burst pulser
-    if pulser.type == 'tone burst':
-        pulser.setHalfCycles(params['halfCycles'])
-
+    
+    if params['collectionMode']=='echo': pulser.setTransducerMode(0)
+    elif params['collectionMode']=='transmission': pulser.setTransducerMode(1)
+    elif params['collectionMode']=='both': pass
+    
     # Turn on the pulser
-    pulser.pulserOn()
+    pulser.pulserOn(params['PRF']) # TODO: change to dual measurement
 
-    waveDict = pico.runPicoMeasurement(multiplexer)
+    waveDict = pico.runPicoMeasurement(multiplexer) # TODO: change to dual measurement
 
     # Turn off pulser
     pulser.pulserOff()
@@ -59,8 +61,7 @@ def singlePulseMeasure(params):
     # Close connection to pulser, picoscope, and multiplexer
     pulser.closePulser()
     pico.closePicoscope()
-    if params['multiplexer']:
-        multiplexer.closeMux()
+    if multiplexer is not None: multiplexer.closeMux()
 
     if params['gui']:
         return waveDict

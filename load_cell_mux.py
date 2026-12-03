@@ -16,7 +16,7 @@ waves = 1000
 samples = 15000
 measureDelay = 3
 #
-autoRange = 0
+autoRangeTrans = 0
 
 ###################################################################
 #################  Operating Instructions  ########################
@@ -63,14 +63,14 @@ experimentParams = {
     'measureDelay': measureDelay,   # Approx delay after trigger to start measuring, in us
     'voltageRange': 2,  # Picoscope voltage range in V. Note this is the total range: 1 V = [-0.5 V, 0.5 V]
     # Allowed voltages = (0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20)
-    # todo: separate autoRange and autoGain
+    # todo: separate autoRangeTrans and autoGain
 
-    'autoRange': autoRange,
+    'autoRangeTrans': autoRangeTrans,
     # Set the oscilloscope to rerun measurements where the voltage range of the wave has significantly changed
     # This enables the tightest possible voltageRange to be used, increasing the accuracy of low intensity signals without cutting off high intensity ones
     # For transmission measurements, this changes the voltage range on the oscilloscope.
     # NOTE: this can add significant overhead (2-3x increase in collection time) for each waveform where the range changes
-    'autoRangeEcho': autoRange,
+    'autoRangeEcho': autoRangeTrans,
     # Automatically calculate and adjust the offset and gain values. This may add significant measurement time
     'waves': waves,  # Number of waves to collect and average (waves*samples < 60,000,000)
     'samples': samples,  # Number of data points per wave (best resolution is 2ns-> (measureTime-measureDelay)/2*1000

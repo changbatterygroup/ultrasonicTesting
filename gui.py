@@ -256,12 +256,12 @@ class MainWindow(QMainWindow):
                                           "Recommend voltageRange for BOTH collectionMode: 0.5")
         self.voltageRange = QComboBox()
         self.voltageRange.addItems(["0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10", "20"])
-        self.voltageAutoRangeLabel = QLabel("Voltage Auto Range (recommended):")
-        self.voltageAutoRangeLabel.setToolTip("Automatically finds the optimal voltage range during a measurement.\n"
+        self.voltageautoRangeTransLabel = QLabel("Voltage Auto Range (recommended):")
+        self.voltageautoRangeTransLabel.setToolTip("Automatically finds the optimal voltage range during a measurement.\n"
                                               "Note: this can increase collection time, but prevents measurement artifacts\n"
                                               "due to large amplitude changes across a scan.")
-        self.voltageAutoRange = QCheckBox()
-        self.voltageAutoRange.setChecked(True)
+        self.voltageautoRangeTrans = QCheckBox()
+        self.voltageautoRangeTrans.setChecked(True)
 
         self.samplesLabel = QLabel("Number of data points per wave:")
         self.samplesLabel.setToolTip("This determines the time resolution of the measurement.\n"
@@ -381,8 +381,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.measureDelay, 4, 1)
         layout.addWidget(self.voltageRangeLabel, 5, 0)
         layout.addWidget(self.voltageRange, 5, 1)
-        layout.addWidget(self.voltageAutoRangeLabel, 6, 0)
-        layout.addWidget(self.voltageAutoRange, 6, 1)
+        layout.addWidget(self.voltageautoRangeTransLabel, 6, 0)
+        layout.addWidget(self.voltageautoRangeTrans, 6, 1)
         layout.addWidget(self.samplesLabel, 7, 0)
         layout.addWidget(self.samples, 7, 1)
         layout.addWidget(self.wavesLabel, 8, 0)
@@ -616,8 +616,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.measureDelay, 5, 1)
         layout.addWidget(self.voltageRangeLabel, 6, 0)
         layout.addWidget(self.voltageRange, 6, 1)
-        layout.addWidget(self.voltageAutoRangeLabel, 8, 0)
-        layout.addWidget(self.voltageAutoRange, 8, 1)
+        layout.addWidget(self.voltageautoRangeTransLabel, 8, 0)
+        layout.addWidget(self.voltageautoRangeTrans, 8, 1)
         layout.addWidget(self.samplesLabel, 9, 0)
         layout.addWidget(self.samples, 9, 1)
         layout.addWidget(self.wavesLabel, 10, 0)
@@ -1212,7 +1212,7 @@ class MainWindow(QMainWindow):
         self.params['measureTime'] = float(self.measureTime.text())
         self.params['measureDelay'] = float(self.measureDelay.text())
         self.params['voltageRange'] = float(self.voltageRange.currentText())
-        self.params['autoRange'] = self.voltageAutoRange.isChecked() # parameter name changed internally to autoRange
+        self.params['autoRangeTrans'] = self.voltageautoRangeTrans.isChecked() # parameter name changed internally to autoRangeTrans
         self.params['waves'] = int(self.waves.text())
         self.params['samples'] = int(self.samples.text())
         self.params['halfCycles'] = int(self.halfCycles.text())

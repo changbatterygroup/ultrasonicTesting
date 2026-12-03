@@ -73,7 +73,7 @@ def repeatPulse(params):
         collectionIndex += 1
 
         # CURRENTLY NOT SUPPORTED
-        # if params['voltageAutoRange']:
+        # if params['voltageautoRangeTrans']:
         #     waveData['voltageRange'] = params['voltageRange']
 
         # save data as sqlite database
