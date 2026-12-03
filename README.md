@@ -11,8 +11,12 @@ instructions for setting up in PyCharm are included at the end.
 Clone the software from the Github repository by 
 >git clone https://github.com/changbatterygroup/ultrasonicTesting.git
 
-The following modules should be installed in your local coding environment via pip:
->numpy, scipy, pyserial, ctypes, matplotlib, PyQt5, tqdm, msl-loadlib, bottleneck
+From the repository root, install the package and its dependencies (numpy, scipy, pyserial, matplotlib, PyQt5, tqdm,
+msl-loadlib, bottleneck, picosdk) into your environment:
+>pip install -r requirements.txt
+
+This installs the `ultrasonicTesting` package in editable mode, so changes to the code in `src/` take effect without
+reinstalling. Example scripts are in `examples/` (start with `examples/runUltrasonicExperiment.py`).
 > 
 Picoscope and PicoSDK must also be downloaded and installed from PicoTech. These can be found at https://www.picotech.com/downloads
 

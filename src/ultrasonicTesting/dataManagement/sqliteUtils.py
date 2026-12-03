@@ -10,7 +10,7 @@ import math
 import json
 from matplotlib import pyplot as plt
 from matplotlib import colormaps as cmp
-from database import Database
+from .database import Database
 
 #Roadmap:
 

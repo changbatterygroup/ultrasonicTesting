@@ -1,6 +1,6 @@
 # Code to run multiple 2D scans on a timer
 import time
-import ultrasonicScan
+from . import ultrasonicScan
 
 def multiscan(params):
 

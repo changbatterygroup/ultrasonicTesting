@@ -24,7 +24,7 @@
 # }
 
 import pickle
-import sqliteUtils as squ
+from . import sqliteUtils as squ
 from typing import Callable
 from tqdm import tqdm
 from matplotlib import get_backend

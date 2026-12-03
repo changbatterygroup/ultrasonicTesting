@@ -4,6 +4,7 @@ Each function has separate handling depending on whether pulserType = 'standard'
   standard - communicates to Ultratek CompactPulser over serial connection using pyserial using ascii commands
   tone burst - communicates to USBUT350 using MSL-LoadLib to access their 32 bit C SDK
 '''
+import os
 import serial
 import math
 from msl.loadlib import Client64
@@ -320,7 +321,9 @@ class usbut350Client(Client64):
 
     def __init__(self, dllLocation):
         # Specify the name of the Python module to execute on the 32-bit server (i.e., 'my_server')
-        super(usbut350Client, self).__init__(module32='usbut350Server', dllFile = dllLocation)
+        # append_sys_path lets the 32-bit server find usbut350Server.py, which lives next to this file
+        super(usbut350Client, self).__init__(module32='usbut350Server', dllFile = dllLocation,
+                                             append_sys_path=os.path.dirname(os.path.abspath(__file__)))
 
     def initialize(self, port = 0):
         return self.request32('initialize', port)

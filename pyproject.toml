@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ultrasonicTesting"
+version = "0.1.0"
+description = "Software for running a low cost ultrasonic testing apparatus for battery research."
+readme = "README.md"
+license = { file = "LICENSE.txt" }
+requires-python = ">=3.10"  # runExperiment uses match/case
+dependencies = [
+    "numpy",
+    "scipy",
+    "matplotlib",
+    "pyserial",
+    "tqdm",
+    "bottleneck",
+    "msl-loadlib",
+    "picosdk",
+    "PyQt5",
+]
+
+[project.optional-dependencies]
+# extra packages used only by examples/echemAnalysis.py
+echem = ["pandas", "impedance"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

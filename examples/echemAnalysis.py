@@ -3,7 +3,7 @@ import os.path
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib import colormaps as cmp
-import pickleJar as pj
+import ultrasonicTesting.dataManagement.pickleJar as pj
 import pandas as pd
 import math
 from impedance import preprocessing

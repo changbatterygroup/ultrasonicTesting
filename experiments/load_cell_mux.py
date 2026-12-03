@@ -1,4 +1,4 @@
-from runExperiment import runExperiment
+from ultrasonicTesting.runExperiment import runExperiment
 import numpy as np
 
 def shuffled_arange():

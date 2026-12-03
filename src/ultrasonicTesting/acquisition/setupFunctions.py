@@ -5,14 +5,14 @@ This includes:
   repositionEnder - connects to Ender, moves, and disconnects so that it can be positioned at the starting point of a scan
 This interface should be improved to better match setup protocols
 '''
-import ultratekPulser as utp
-import scanner as sc
+from ..instruments import ultratekPulser as utp
+from ..instruments import scanner as sc
 import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import time
-import picoscope as picoscope
-import mux
+from ..instruments import picoscope
+from ..instruments import mux
 from scipy.signal import butter, sosfiltfilt
 
 

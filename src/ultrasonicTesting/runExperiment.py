@@ -1,8 +1,8 @@
-import ultrasonicScan as scan
-import multiscan
-import scanSetupFunctions as setup
-import repeatPulse
-import gui
+from .acquisition import ultrasonicScan as scan
+from .acquisition import multiscan
+from .acquisition import setupFunctions as setup
+from .acquisition import repeatPulse
+from .gui import gui
 
 # Function to choose experiment function based on parameters
 def runExperiment(params: dict): 

@@ -19,7 +19,7 @@ from picosdk.ps2000a import ps2000a as ps
 import numpy as np
 import math
 from picosdk.functions import adc2mV, assert_pico_ok
-import mux
+from . import mux
 
 '''
 Explanation of measurement process:

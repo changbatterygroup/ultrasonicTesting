@@ -1,5 +1,5 @@
 import numpy as np
-import pickleJar as pj
+import ultrasonicTesting.dataManagement.pickleJar as pj
 from matplotlib import pyplot as plt
 
 path = 'C://Users//changlab//Desktop//UT Data//tone burst immersion test//sweep test//'

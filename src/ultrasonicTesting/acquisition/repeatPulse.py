@@ -1,14 +1,14 @@
 import json
-import picoscope as picoscope
-import ultratekPulser as utp
+from ..instruments import picoscope
+from ..instruments import ultratekPulser as utp
 import time
 import tqdm
 import matplotlib
 matplotlib.use('TkAgg')
 import matplotlib.pyplot as plt
-from database import Database
-import pickleJar as pj
-import mux
+from ..dataManagement.database import Database
+from ..dataManagement import pickleJar as pj
+from ..instruments import mux
 import copy
 
 def repeatPulse(params):

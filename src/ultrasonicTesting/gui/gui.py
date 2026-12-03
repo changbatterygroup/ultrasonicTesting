@@ -5,11 +5,11 @@ matplotlib.use('Qt5Agg')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
 from matplotlib.pyplot import clf
-import scanSetupFunctions as setup
-import ultrasonicScan as scan
-import multiscan
-import repeatPulse
-import scanner as sc
+from ..acquisition import setupFunctions as setup
+from ..acquisition import ultrasonicScan as scan
+from ..acquisition import multiscan
+from ..acquisition import repeatPulse
+from ..instruments import scanner as sc
 from serial import SerialException
 import time
 import os
@@ -970,8 +970,8 @@ class MainWindow(QMainWindow):
     # it will display a warning dialog if the file is not found or improperly formatted
     def readSetupJSON(self):
 
-        currentDir = os.path.dirname(os.path.realpath(__file__))
-        jsonFile = os.path.join(currentDir,'setup_parameters.json')
+        # stored in the folder the experiment is launched from, not inside the package
+        jsonFile = os.path.join(os.getcwd(), 'setup_parameters.json')
 
         if not os.path.isfile(jsonFile):
             self.WarningDialog("setup_parameters.json file not found. Either run the Setup experiment or\n"
@@ -1000,8 +1000,8 @@ class MainWindow(QMainWindow):
                                             float(self.scannerHeight.text()))
 
         # if the previous file exists, overwrite it
-        currentDir = os.path.dirname(os.path.realpath(__file__))
-        jsonFile = os.path.join(currentDir,'setup_parameters.json')
+        # stored in the folder the experiment is launched from, not inside the package
+        jsonFile = os.path.join(os.getcwd(), 'setup_parameters.json')
         with open(jsonFile, "w") as f:
             json.dump(jsonDict, f)
 
