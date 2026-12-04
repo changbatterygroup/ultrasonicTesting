@@ -14,7 +14,7 @@ from serial import SerialException
 import time
 import os
 import json
-
+# TODO: ignore for now
 # A simple PyQt GUI for running ultrasound experiments
 # Gathers user inputs and then runs the correct experiment function. Also used to setup new instrument with the Setup
 #   experiment. Setup data that should be unchanged between experiments (like USB port names) is now saved in a JSON file

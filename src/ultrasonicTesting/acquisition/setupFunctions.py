@@ -15,8 +15,6 @@ from ..instruments import picoscope
 from ..instruments import mux
 from scipy.signal import butter, sosfiltfilt
 
-
-
 def singlePulseMeasure(params):
     '''
     Function to test collection parameters
@@ -28,7 +26,7 @@ def singlePulseMeasure(params):
         matplotlib.use('TkAgg')
    
     if params['multiplexer']: # connect to multiplexer, if applicable
-        multiplexer = mux.Mux(params)
+        multiplexer = mux.Mux(params) # TODO: check
     else:
         multiplexer = None
 
@@ -41,7 +39,7 @@ def singlePulseMeasure(params):
     # Set the number of half cycles if using tone burst pulser
     if pulser.type == 'tone burst': pulser.setHalfCycles(params['halfCycles'])
 
-    # Adjust pulser pulsewidth TODO: maybe change this in picoscop.py instead
+    # Adjust pulser pulsewidth TODO: maybe change this in picoscope.py instead
     pulser.setFrequency(params['transducerFrequency'])
     pulser.setPassband((params['pulserPassband']))
     pulser.setVoltage(params['pulserVoltage'])
@@ -68,21 +66,22 @@ def singlePulseMeasure(params):
     else:
         plotWaveDict(waveDict)
 
+
+def plotWaveDict(waveDict):
 # helper function to plot the waveDict returned by runPicoMeasurement()
 # handles arbitrary number of y-value keys, assumed x-axis is 'time'
-def plotWaveDict(waveDict):
-
     time = waveDict['time']
     fig, ax = plt.subplots()
     for voltageKey in waveDict.keys():
         # this isn't the best way to only select voltage keys but it works for now
         if 'voltage' in voltageKey and 'Offset' not in voltageKey:
-            dt = (time[1]-time[0] )* 1e-9
-            f_s = 1 / dt
-            sos = butter(3, [f_s/250, f_s/5], btype="bandpass",
-                         fs=f_s, output="sos")
-            filtered = sosfiltfilt(sos,  waveDict[voltageKey])
-            ax.plot(time,filtered, label = voltageKey)
+            # dt = (time[1]-time[0] )* 1e-9
+            # f_s = 1 / dt
+            # sos = butter(3, [f_s/250, f_s/5], btype="bandpass",
+            #              fs=f_s, output="sos")
+            # filtered = sosfiltfilt(sos,  waveDict[voltageKey])
+            # ax.plot(time,filtered, label = voltageKey)
+            ax.plot(time,waveDict[voltageKey], label = voltageKey)
 
     plt.xlabel('Time (us)')
     plt.ylabel('Voltage (mV)')
