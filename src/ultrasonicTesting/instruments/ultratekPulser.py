@@ -29,11 +29,17 @@ class Pulser():
     '''
     def __init__(self, pulserType, **kwargs):
         self.type = pulserType # Inform the pulserType
+        # Allowed command values for the CompactPulser. Ranges include both end points.
         # TODO: update limits for tone burst
-        self.dampingResistanceOpts = [8.4, 8.5, 9.9, 10, 48, 52, 375, 750]
-        self.gainLimits = []
-        self.minGain = -120 # Fill in some constants
-        self.maxGain = 600 # maxGain is set below pulser maximum (840) because signals get distorted above 600
+        self.voltageLimits = range(40, 351) # V
+        self.pulseWidthLimits = range(20, 485) # ns
+        self.dampingResistanceOptions = [8.4, 8.5, 9.9, 10, 48, 52, 375, 750] # ohms, selected by index
+        self.prfLimits = range(10, 5001, 10) # Hz
+        self.quietTimeLimits = range(2, 1000) # us
+        self.gainLimits = range(-120, 841) # 10th of dB
+        self.highPassFilterOptions = range(4) # corresponding to 0.6, 0.8, 1.8, 4.8 MHz
+        self.lowPassFilterOptions = range(8) # corresponding to 5.9, 6.7, 7.5, 8.8, 18, 28, 48, All MHz
+        self.transducerModeOptions = range(2) # 0 = single element, 1 = dual element
         
         # Initialize connection to the pulser based on the type
         self.connection = self.openPulser(pulserType, kwargs)
@@ -92,7 +98,7 @@ class Pulser():
         '''
         if self.type == 'standard':
             pulseWidth = self.optimizePulseWidth(freq, optimize)
-            self.writeToPulser(pulseWidth)
+            self.setPulseWidth(pulseWidth)
 
         elif self.type == "tone burst":
             # convert frequency to kHz
@@ -139,107 +145,127 @@ class Pulser():
         elif self.type == 'tone burst':
             return self.connection.shutdown_server32()
 
-    ##### setting/ getting parameters, section 3 of manual########
-    def saveDefaults(self):
-        self.writeToPulser('B');
+    def printPulserInfo(self):
+        '''
+        Prints the pulser type and connection information
+        '''
+        print(f"Pulser type: {self.type}")
+        if self.type == 'standard':
+            print(f"Pulser port: {self.connection.port}")
+            print(f"Pulser baudrate: {self.connection.baudrate}")
+            print(f"Pulser bytesize: {self.connection.bytesize}")
+            print(f"Pulser parity: {self.connection.parity}")
+            print(f"Pulser stopbits: {self.connection.stopbits}")
+            print(f"Pulser xonxoff: {self.connection.xonxoff}") 
+        elif self.type == 'tone burst': pass
         
+        
+    ##### serial read/write helpers ########
+    def readResponse(self):
+        '''Read one reply from the pulser (terminated by a carriage return) and return it as a stripped string.'''
+        return self.connection.read_until(b'\r').decode('ascii').strip()
+
+    def query(self, command):
+        '''Send a query command such as 'G?' and return the pulser's reply.'''
+        self.writeToPulser(command)
+        return self.readResponse()
+
+    def readSetting(self, code):
+        '''
+        Read an integer setting from the pulser.
+        Sends f'{code}?' and expects a reply of the form f'{code}=<integer>'.
+        Returns 0 if the reply is not in that form.
+        '''
+        response = self.query(f'{code}?')
+        prefix = f'{code}='
+        if response.startswith(prefix): return int(response[len(prefix):].strip())
+        return 0
+
+    def writeSetting(self, code, value, allowed, name):
+        '''
+        Check that value is in allowed, then send f'{code}{value}' to the pulser.
+        Raises ValueError (naming the setting with name) if the value is not allowed.
+        '''
+        if value not in allowed:
+            raise ValueError(f"pulser: {name} must be between {allowed[0]} and {allowed[-1]}, got {value}")
+        return self.writeToPulser(f'{code}{value}')
+
+
+    ##### setting/ getting parameters, section 3 of manual######## TODO: test all
+    def saveDefaults(self):
+        '''The command tells CompactPulser to save the current parameters as default parameters after the device BOOTS up'''
+        self.writeToPulser('B')
+
+
     def setDampingResistor(self, d):
-        '''There are 8 selections for damping resistors. They are: (8.4, 8.5, 9.9, 10, 48, 52, 375, 750) ohm 
+        '''There are 8 selections for damping resistors. They are: (8.4, 8.5, 9.9, 10, 48, 52, 375, 750) ohm
         The damping resistor is normally set to 750 ohms. Use the low value damping for the high frequency transducers.
         Parameters:
         -----------
         d: int to set to the selection in list
         '''
-        if d in range(len(self.dampingResistanceOpts)):
-            self.writeToPulser(f'D{d}')
-        else: raise ValueError(f"Invalid damping resistor selection: {d}. Choose an integer from 0 to {len(self.dampingResistanceOpts) - 1}.")
-    
+        self.writeSetting('D', d, range(len(self.dampingResistanceOptions)), 'damping resistor selection')
+
     def readDampingResistor(self, mode='settings'): # TODO: check
-        self.writeToPulser('D?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('D='):
-            value = int(response[2:].strip())  
-        else: return 0
-        
+        '''mode 'settings' returns the selection index, 'values' returns the resistance in ohms'''
+        value = self.readSetting('D')
         if mode == 'settings': return value
-        elif mode == 'values': return self.dampingResistanceOpts[value]
+        elif mode == 'values': return self.dampingResistanceOptions[value]
         else: raise ValueError("mode must be 'settings' or 'values'")
+
 
     def setGain(self, gainValue : int):
         '''5.3
-        G-ddd, Gddd. Set receiver gain in 10th of dB. 
-        To set 34.9 dB, use G349. The range is -12 dB to 84 dB.
-        It needs to check that it is between -120 and 840 (the upper and lower limits on the pulser), 
-        give an error message if the input is invalid, otherwise run self.writeToPulser('G' + str(gainValue)
-        '''        
-        if -120<= gainValue and gainValue<=840: self.writeToPulser('G' + str(gainValue))
-        else: print("error: input is invalid")
+        G-ddd, Gddd. Set receiver gain in 10th of dB.
+        To set 34.9 dB, use G349. The range is -12 dB to 84 dB (-120 to 840).
+        '''
+        self.writeSetting('G', gainValue, self.gainLimits, 'gain')
 
     def readGain(self):
-        '''        
-        start with self.writeToPulser('G?'), but then you need to read the value that comes out
-        '''        
-        self.writeToPulser('G?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('G='): return int(response[2:].strip())
-        return 0
+        '''Returns gain in 10th of dB'''
+        return self.readSetting('G')
+
 
     def setPassband(self, passband=[0,0]):
         ''' 5.4, 5.5
-        passband: [H,L], where H and L are ints, the index of the MHz values: 
+        passband: [H,L], where H and L are ints, the index of the MHz values:
         H: (0.6, 0.8, 1.8, 4.8)
         L: (5.9, 6.7, 7.5, 8.8, 18, 28, 48, All)
         '''
-        if passband[0] in range(4) and passband [1] in range(8):
-            self.writeToPulser(f'H{passband[0]}')  # the connection is a binary.
-            self.writeToPulser(f'L{passband[1]}')  # the connection is a binary.
-
-        else: raise ValueError("error: Passband input is invalid")
+        high, low = passband
+        # check both before sending either, so an invalid passband changes nothing
+        if high not in self.highPassFilterOptions or low not in self.lowPassFilterOptions:
+            raise ValueError(f"pulser: passband must be [H, L] with H from 0 to 3 and L from 0 to 7, got {passband}")
+        self.writeSetting('H', high, self.highPassFilterOptions, 'high pass filter')
+        self.writeSetting('L', low, self.lowPassFilterOptions, 'low pass filter')
 
     def readPassband(self, mode='settings'):
-        '''mode can be 'settings' (integer 0-3) or 'values' (float in MHz)
-        return tuple'''
-        passband=[]
+        '''mode can be 'settings' ([H, L] indices) or 'values' ([H, L] in MHz; L may be 'All')'''
+        passband = [self.readSetting('H'), self.readSetting('L')]
+        if mode == 'settings': return passband
 
-        self.writeToPulser('H?')        #the connection is a binary.
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('H='):
-            passband.append(int(response[2:].strip()))
+        elif mode == 'values':
+            values = []
+            for code, index in zip('hl', passband):
+                response = self.query(f'{code}{index}?') # reply looks like 'h0=0.6MHz'
+                if response.startswith(code):
+                    value = response[3:].rstrip('MHz').strip()
+                    try: values.append(float(value))
+                    except ValueError: values.append(value) # low pass option 7 is 'All'
+            return values
 
-        self.writeToPulser('L?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('L='):
-            passband.append(int(response[2:].strip()))
+        else: raise ValueError("mode must be 'settings' or 'values'")
 
-        if mode=='settings': return passband
-
-        elif mode=='values':
-            self.writeToPulser(f'h{passband[0]}?')        #the connection is a binary.
-            response = self.connection.read_until(b'\r').decode('ascii').strip()
-            if response.startswith('h'):
-                passband.append(float(response[3:].rstrip('MHz').strip()))
-
-            self.writeToPulser(f'l{passband[1]}?')
-            response = self.connection.read_until(b'\r').decode('ascii').strip()
-            if response.startswith('l'):
-                value = response[3:].rstrip('MHz').strip()
-                try: passband.append(float(value))
-                except ValueError: passband.append(value)
-            return passband[-2:]
 
     def setTransducerMode(self, d):
-        ''' 5.6 
+        ''' 5.6
         Md: Set transducer mode. 0=single element. 1=dual element
         '''
-        if d in [0,1]:
-            self.writeToPulser(f'M{d}')  # the connection is a binary.
-        else: raise ValueError("pulser.setTransducerMode: parameter 'd' must be 0 or 1")
-    
+        self.writeSetting('M', d, self.transducerModeOptions, 'transducer mode')
+
     def readTransducerMode(self): # TODO: check
-        self.writeToPulser('M?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('M='): return int(response[2:].strip())
-        return 0
+        return self.readSetting('M')
+
 
     def setPRF(self, PRF=0): # TODO: checks for when this is too low or too high
         '''
@@ -259,35 +285,27 @@ class Pulser():
         '''
         Returns prf in Hz
         '''
-        self.writeToPulser('P?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('P='): return int(response[2:].strip()) * 10
-        return 0
-    
+        return self.readSetting('P') * 10
+
+
     def setQuietTime(self, ddd):
         '''5.8
-        Qddd Set quiet time in microsecond. 2 to 999 microseconds 
-        Ex: Q10 to set 10 us. 
+        Qddd Set quiet time in microsecond. 2 to 999 microseconds
+        Ex: Q10 to set 10 us.
         '''
-        if 2 <= ddd <= 999: self.writeToPulser(f'Q{ddd}')
-        else: raise ValueError("Quiet time must be between 2 and 999 microseconds")
+        self.writeSetting('Q', ddd, self.quietTimeLimits, 'quiet time (us)')
 
     def readQuietTime(self): # TODO: where is this useful?
-        self.writeToPulser('Q?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('Q='): return int(response[2:].strip())
-        return 0
-        
+        return self.readSetting('Q')
+
+
     def setVoltage(self, voltageValue : int):
         '''3.1'''
-        if 40<= voltageValue and voltageValue<=350: self.writeToPulser('V' + str(voltageValue));
-        else: print("error: input is invalid")
+        self.writeSetting('V', voltageValue, self.voltageLimits, 'voltage (V)')
 
     def readVoltage(self):
-        self.writeToPulser('V?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('V='): return int(response[2:].strip())
-        return 0
+        return self.readSetting('V')
+
 
     def optimizePulseWidth(self, freq, optimize=False):
         '''3.2'''
@@ -298,24 +316,18 @@ class Pulser():
         pulseWidth = math.floor(500 / freq)
         if not optimize: return pulseWidth # TODO: implement as sweep and single PRF. transfer over serial connection?
 
-    def setPulseWidth(self, pulseWidth, ):
-        if self.type == 'standard': 
-            if pulseWidth>=20 and pulseWidth<=484:
-                self.writeToPulser('W' + str(pulseWidth))
-            else:
-                raise ValueError("pulser.setPulseWidth: parameter 'pulseWidth' must be between 20 and 484 ns")
+    def setPulseWidth(self, pulseWidth):
+        if self.type == 'standard':
+            self.writeSetting('W', pulseWidth, self.pulseWidthLimits, 'pulse width (ns)')
 
     def readPulseWidth(self):
         '''
         Returns width in ns
         '''
-        self.writeToPulser('W?')
-        response = self.connection.read_until(b'\r').decode('ascii').strip()
-        if response.startswith('W='): return int(response[2:].strip())
-        return 0
+        return self.readSetting('W')
 
 
-# Set up class for calling tone burst functions using msl-loadlib 64 bit client TODO: complete and test
+# Set up class for calling tone burst functions using msl-loadlib 64 bit client LATER
 class usbut350Client(Client64):
     """Call a function in 'my_lib.dll' via the 'MyServer' wrapper."""
 
