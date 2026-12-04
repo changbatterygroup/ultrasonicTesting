@@ -1,15 +1,15 @@
 # Script to run a 2D ultrasonic scan
 
-import ultratekPulser as utp
-import scanner as sc
+from ..instruments import ultratekPulser as utp
+from ..instruments import scanner as sc
 import math
 import time
 import json
 from tqdm import tqdm
-from database import Database
-import pickleJar as pj
-import picoscope as picoscope
-import mux
+from ..dataManagement.database import Database
+from ..dataManagement import pickleJar as pj
+from ..instruments import picoscope
+from ..instruments import mux
 
 # Runs a 2D scan, taking ultrasonic pulse data at every point, and saves to the specified folder
 # Inputs: parameters specified above

@@ -5,16 +5,16 @@ matplotlib.use('Qt5Agg')
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT as NavigationToolbar
 from matplotlib.figure import Figure
 from matplotlib.pyplot import clf
-import scanSetupFunctions as setup
-import ultrasonicScan as scan
-import multiscan
-import repeatPulse
-import scanner as sc
+from ..acquisition import setupFunctions as setup
+from ..acquisition import ultrasonicScan as scan
+from ..acquisition import multiscan
+from ..acquisition import repeatPulse
+from ..instruments import scanner as sc
 from serial import SerialException
 import time
 import os
 import json
-
+# TODO: ignore for now
 # A simple PyQt GUI for running ultrasound experiments
 # Gathers user inputs and then runs the correct experiment function. Also used to setup new instrument with the Setup
 #   experiment. Setup data that should be unchanged between experiments (like USB port names) is now saved in a JSON file
@@ -256,12 +256,12 @@ class MainWindow(QMainWindow):
                                           "Recommend voltageRange for BOTH collectionMode: 0.5")
         self.voltageRange = QComboBox()
         self.voltageRange.addItems(["0.02", "0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10", "20"])
-        self.voltageAutoRangeLabel = QLabel("Voltage Auto Range (recommended):")
-        self.voltageAutoRangeLabel.setToolTip("Automatically finds the optimal voltage range during a measurement.\n"
+        self.voltageautoRangeTransLabel = QLabel("Voltage Auto Range (recommended):")
+        self.voltageautoRangeTransLabel.setToolTip("Automatically finds the optimal voltage range during a measurement.\n"
                                               "Note: this can increase collection time, but prevents measurement artifacts\n"
                                               "due to large amplitude changes across a scan.")
-        self.voltageAutoRange = QCheckBox()
-        self.voltageAutoRange.setChecked(True)
+        self.voltageautoRangeTrans = QCheckBox()
+        self.voltageautoRangeTrans.setChecked(True)
 
         self.samplesLabel = QLabel("Number of data points per wave:")
         self.samplesLabel.setToolTip("This determines the time resolution of the measurement.\n"
@@ -381,8 +381,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.measureDelay, 4, 1)
         layout.addWidget(self.voltageRangeLabel, 5, 0)
         layout.addWidget(self.voltageRange, 5, 1)
-        layout.addWidget(self.voltageAutoRangeLabel, 6, 0)
-        layout.addWidget(self.voltageAutoRange, 6, 1)
+        layout.addWidget(self.voltageautoRangeTransLabel, 6, 0)
+        layout.addWidget(self.voltageautoRangeTrans, 6, 1)
         layout.addWidget(self.samplesLabel, 7, 0)
         layout.addWidget(self.samples, 7, 1)
         layout.addWidget(self.wavesLabel, 8, 0)
@@ -616,8 +616,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.measureDelay, 5, 1)
         layout.addWidget(self.voltageRangeLabel, 6, 0)
         layout.addWidget(self.voltageRange, 6, 1)
-        layout.addWidget(self.voltageAutoRangeLabel, 8, 0)
-        layout.addWidget(self.voltageAutoRange, 8, 1)
+        layout.addWidget(self.voltageautoRangeTransLabel, 8, 0)
+        layout.addWidget(self.voltageautoRangeTrans, 8, 1)
         layout.addWidget(self.samplesLabel, 9, 0)
         layout.addWidget(self.samples, 9, 1)
         layout.addWidget(self.wavesLabel, 10, 0)
@@ -970,8 +970,8 @@ class MainWindow(QMainWindow):
     # it will display a warning dialog if the file is not found or improperly formatted
     def readSetupJSON(self):
 
-        currentDir = os.path.dirname(os.path.realpath(__file__))
-        jsonFile = os.path.join(currentDir,'setup_parameters.json')
+        # stored in the folder the experiment is launched from, not inside the package
+        jsonFile = os.path.join(os.getcwd(), 'setup_parameters.json')
 
         if not os.path.isfile(jsonFile):
             self.WarningDialog("setup_parameters.json file not found. Either run the Setup experiment or\n"
@@ -1000,8 +1000,8 @@ class MainWindow(QMainWindow):
                                             float(self.scannerHeight.text()))
 
         # if the previous file exists, overwrite it
-        currentDir = os.path.dirname(os.path.realpath(__file__))
-        jsonFile = os.path.join(currentDir,'setup_parameters.json')
+        # stored in the folder the experiment is launched from, not inside the package
+        jsonFile = os.path.join(os.getcwd(), 'setup_parameters.json')
         with open(jsonFile, "w") as f:
             json.dump(jsonDict, f)
 
@@ -1212,7 +1212,7 @@ class MainWindow(QMainWindow):
         self.params['measureTime'] = float(self.measureTime.text())
         self.params['measureDelay'] = float(self.measureDelay.text())
         self.params['voltageRange'] = float(self.voltageRange.currentText())
-        self.params['autoRange'] = self.voltageAutoRange.isChecked() # parameter name changed internally to autoRange
+        self.params['autoRangeTrans'] = self.voltageautoRangeTrans.isChecked() # parameter name changed internally to autoRangeTrans
         self.params['waves'] = int(self.waves.text())
         self.params['samples'] = int(self.samples.text())
         self.params['halfCycles'] = int(self.halfCycles.text())

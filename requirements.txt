@@ -1,0 +1,3 @@
+# Installs the ultrasonicTesting package (editable) plus the dependencies listed in pyproject.toml.
+# Usage: pip install -r requirements.txt
+-e .

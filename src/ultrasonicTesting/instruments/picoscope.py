@@ -1,93 +1,73 @@
-#TODO: update documentation here
-# Interface to interact with Picoscope 2208B and collect rapid block data from a simple trigger
-# Intended to replace pulse.py for ultrasonic testing
-# General program flow:
-# openPicoscope() -> connects to picoscope using picosdk through USB
-# setupPicoMeasurement() -> takes experimental parameters and converts them to picoscope readable data, opens measurement channels and sets triggers
-# runPicoMeasurement() -> runs rapidblock measurement, performs averaging, returns waveform data
-# closePicoscope() -> ends connection to picoscope
-# necessary data (i.e. oscilloscope handle, status) will be passed between functions as a dict called picoData
-# picoData keys and values:
-#   "cHandle" - c_int16 unique identifier of picoscope
-#   "openUnit" - a dict containing the picoscope status returns
-# todo: organize functions! this file has grown quite a bit and needs some overall organizing
-
+'''
+TODO: update documentation here
+Interface to interact with Picoscope 2208B and collect rapid block data from a simple trigger
+Intended to replace pulse.py for ultrasonic testing
+General program flow:
+openPicoscope() -> connects to picoscope using picosdk through USB
+setupPicoMeasurement() -> takes experimental parameters and converts them to picoscope readable data, opens measurement channels and sets triggers
+runPicoMeasurement() -> runs rapidblock measurement, performs averaging, returns waveform data
+closePicoscope() -> ends connection to picoscope
+necessary data (i.e. oscilloscope handle, status) will be passed between functions as a dict called picoData
+picoData keys and values:
+  "cHandle" - c_int16 unique identifier of picoscope
+  "openUnit" - a dict containing the picoscope status returns
+todo: organize functions! this file has grown quite a bit and needs some overall organizing
+'''
 import ctypes
 from time import sleep
 from picosdk.ps2000a import ps2000a as ps
 import numpy as np
 import math
 from picosdk.functions import adc2mV, assert_pico_ok
-import mux
+from . import mux
 
-# Explanation of measurement process:
-# 1) Picoscope object created using experimental parameters. This establishes the connection to the picoscope
-#   -> This is only run once per experiment
-#   i) openPicoscope establishes connection with the instrument. This can take a second or two
-# 2) For every data point within an experiment:
-#   a) Picoscope.RunPicoMeasurement is called. This sorts the measurement calls based on mode and direction and calls autoRange().
-#      Multiple measurements can be made at a single point if either mode or direction is set to 'both'
-#      It then formats the returned data into a dict suitable for use with Database.writeData()
-#   b) Picoscope.autoRange() determines whether to directly call Picoscope.runRapidBlock() or to use autoRangeFinder, calculateOffset, or optimizeGain
-#       i) voltageRangeFinder() is used for mode = Transmission measurements. If finds the smallest picoscope voltage range
-#          that does not cut off data. It does this by repeatedly calling runRapidBlock with different voltage ranges
-#       ii) calculateOffset() is used for mode = Echo measurements. It determines the picoscope analog offset voltage that
-#           centers the data around 0 V. It does this by calling runRapidBlock once and averaging the first ~50 points and setting them to zero
-#       iii) optimizeGain() is used for mode = Echo measurements. It determines the optimal gain setting on the pulser to
-#           get the signal maximum close to +/- 1 V without going over. It does this by repeatedly calling runRapidBlock with different gain settings
-#   c) Picoscope.runRapidBlock sets up a measurement based on the input parameters and gathers the data from an individual measurement using the picoscope rapid block mode
-#       i) if a multiplexer is being used, it is set to the appropriate configuration using mux.setMuxConfiguration
-#       ii) setupPicoMeasurement is used to set the picoscope channels and triggers to the correct settings, as well as the pulser gain for mode = echo
-#      Data is returned as two equal length numpy arrays (voltage, time)
-# 3) closePicoscope is called when the experiment is finished
+'''
+Explanation of measurement process:
+1) Picoscope object created using experimental parameters. This establishes the connection to the picoscope -> This is only run once per experiment
+  i) openPicoscope establishes connection with the instrument. This can take a second or two
+2) For every data point within an experiment:
+  a) Picoscope.RunPicoMeasurement is called. This sorts the measurement calls based on mode and direction and calls autoRangeTrans().
+     Multiple measurements can be made at a single point if either mode or direction is set to 'both'
+     It then formats the returned data into a dict suitable for use with Database.writeData()
+  b) Picoscope.autoRange() determines whether to directly call Picoscope.runRapidBlock() or to use autoRangeTransFinder, calculateOffset, or optimizeGain
+      i) voltageRangeFinder() is used for mode = Transmission measurements. If finds the smallest picoscope voltage range
+         that does not cut off data. It does this by repeatedly calling runRapidBlock with different voltage ranges
+      ii) calculateOffset() is used for mode = Echo measurements. It determines the picoscope analog offset voltage that
+          centers the data around 0 V. It does this by calling runRapidBlock once and averaging the first ~50 points and setting them to zero
+      iii) optimizeGain() is used for mode = Echo measurements. It determines the optimal gain setting on the pulser to
+          get the signal maximum close to +/- 1 V without going over. It does this by repeatedly calling runRapidBlock with different gain settings
+  c) Picoscope.runRapidBlock sets up a measurement based on the input parameters and gathers the data from an individual measurement using the picoscope rapid block mode
+      i) if a multiplexer is being used, it is set to the appropriate configuration using mux.setMuxConfiguration
+      ii) setupPicoMeasurement is used to set the picoscope channels and triggers to the correct settings, as well as the pulser gain for mode = echo
+     Data is returned as two equal length numpy arrays (voltage, time)
+3) closePicoscope is called when the experiment is finished
 
-# Control of picoscope handled by a custom class
-# Connection data is stored as class variables and connection/setup/running are handled by class functions
+Control of picoscope handled by a custom class
+Connection data is stored as class variables and connection/setup/running are handled by class functions
+'''
 class Picoscope():
-
-    # initializing object requires experimental parameters as input
-    # optionally takes a pulser object as an input. This is only used when mode = echo or both and autoRange = True
-    def __init__(self, params: dict, pulser = None):
-
+    def __init__(self, params: dict, pulser):
+        '''
+        initializing object requires experimental parameters as input
+        '''
         self.params = params
         self.pulser = pulser
 
         self.openPicoscope()
         # self.setupPicoMeasurement(measureDelay, voltageRangeT, voltageRangeP, samples, measureTime, collectionDirection)
 
-    # opens connection to the picoscope, generates cHandle
     def openPicoscope(self):
+        '''
+        opens connection to the picoscope, generates cHandle
+        '''
+        initPicoData = {}  #initialize dict for picoData
+        self.cHandle = ctypes.c_int16() #Create cHandle for referring to opened scope
+        self.openUnit = ps.ps2000aOpenUnit(ctypes.byref(self.cHandle), None) # Open the unit with the cHandle ref. None for second argument means it will return the first scope found, The outcome of the operation is recorded in cHandle
 
-        #initialize dict for picoData
-        initPicoData = {}
+        if self.cHandle == -1: print("Picoscope failed to open. Check that it is plugged in and not in use by another program.")
+        elif self.cHandle == 0: print("No Picoscope found. Check that it is plugged in and not in use by another program.")
 
-        #Create cHandle for referring to opened scope
-        self.cHandle = ctypes.c_int16()
-
-        #Open the unit with the cHandle ref. None for second argument means it will return the first scope found
-        #The outcome of the operation is recorded in cHandle
-        self.openUnit = ps.ps2000aOpenUnit(ctypes.byref(self.cHandle), None)
-
-        #Print plain explanations of errors
-        if self.cHandle == -1:
-            print("Picoscope failed to open. Check that it is plugged in and not in use by another program.")
-        elif self.cHandle == 0:
-            print("No Picoscope found. Check that it is plugged in and not in use by another program.")
-
-        #Raise errors and stop code
-        assert_pico_ok(self.openUnit)
-
-    # setupPicoMeasurement takes experimental parameters and picoData dict and converts it to picoscope-readable data
-    #   More specifically, this sets up a measurement with a simple trigger on channel B and ultrasonic data collected on channel A
-    #       ps2000aSetChannel is run for both channels, the timebase is calculated, and ps2000aSetSimpleTrigger is run. Statuses are recorded in picoData
-    # setupPicoMeasurement(delay, voltageRange, timeResolution, duration, numberToAverage, picoData)
-    #   picoData - dict containing picoscope info and statuses. Note that the "cHandle" key must be filled for this function to run!
-    #   measureDelay - the delay, in microseconds, between receiving the trigger and starting data collection. Default is 3 us.
-    #   voltageRange - the maximum voltage, in V, to be read in the measurement. Default is 1 V
-    #       The oscilloscope has 10 discrete settings for voltage range. This script will choose the smallest range is larger than the input
-    #   samples - the number of data points per waveform
-    #   measureTime - the duration of the measurement, in microseconds. Defaults to 10 us. The time interval between data points is duration / numberOfSamples
-    #       Note that minimum time interval for measurements with 2 channels is 2 ns
+        assert_pico_ok(self.openUnit) # Raise errors and stop code
 
     # * part of process that needs to be changed to run on arbitrary channels
     #SETUP PROCESS
@@ -113,31 +93,30 @@ class Picoscope():
     #       -for directionality == 'both' it needs to run twice - maybe have that as a wrapper to setup/run? or implement in experiment function at higher abstraction?
     #    (time setup function) make setup part of run, not init
     def setupPicoMeasurement(self, mode, direction):
-
+        '''
+        setupPicoMeasurement takes experimental parameters and picoData dict and converts it to picoscope-readable data
+            More specifically, this sets up a measurement with a simple trigger on channel B and ultrasonic data collected on channel A
+                ps2000aSetChannel is run for both channels, the timebase is calculated, and ps2000aSetSimpleTrigger is run. Statuses are recorded in picoData
+        setupPicoMeasurement(delay, voltageRange, timeResolution, duration, numberToAverage, picoData)
+            picoData - dict containing picoscope info and statuses. Note that the "cHandle" key must be filled for this function to run!
+            measureDelay - the delay, in microseconds, between receiving the trigger and starting data collection. Default is 3 us.
+            voltageRange - the maximum voltage, in V, to be read in the measurement. Default is 1 V
+                The oscilloscope has 10 discrete settings for voltage range. This script will choose the smallest range is larger than the input
+            samples - the number of data points per waveform
+            measureTime - the duration of the measurement, in microseconds. Defaults to 10 us. The time interval between data points is duration / numberOfSamples
+                Note that minimum time interval for measurements with 2 channels is 2 ns
+        '''
         #Retrieve important parameters for later use
         cHandle = self.cHandle
         measureDelay = self.params['measureDelay']
-        voltageRange = self.params['voltageRange']
+        # voltageRange = self.params['voltageRange'] # it should always be between -1,+1
         self.samples = self.params['samples']
         measureTime = self.params['measureTime']
 
-        # set mode-dependent parameters: voltageIndex and voltageOffset
-        # voltageIndex: get voltage indices from input voltage ranges for transmission measurement
-        #   pulse-echo should be set to 1 V (index = 6) since the signal is optimized by pulser gain instead
-        # voltageOffset: 0 for transmission, params['echoOffsetDirection'] for echo
-        # pulser gain is also set for pulse-echo measurements
-        if mode == 'transmission':
-            self.voltageIndex = self.voltageIndexFromRange(voltageRange)
-            self.voltageOffset = ctypes.c_float(0)
-        elif mode == 'echo':
-            self.voltageIndex = 6
-            if direction == 'forward':
-                self.voltageOffset = ctypes.c_float(self.params['voltageOffsetForward'])
-                self.pulser.setGain(self.params['gainForward'])
-            else:
-                self.voltageOffset = ctypes.c_float(self.params['voltageOffsetReverse'])
-                self.pulser.setGain(self.params['gainReverse'])
-
+        # set mode-dependent parameters: voltageIndex and voltageOffset TODO: why did we need this block? Can we build in log attenuator for large sgnals instead of offset? 
+        self.voltageIndex = 6 # TODO: write functions to find optimum for system
+        self.voltageOffset = 0
+        
         # calculate and save measurement parameters (timebase, timeinterval, samples, delayintervals)
         # Calculate timebase and timeInterval (in ns) by making a call to a helper function
         self.timebase, self.timeInterval = self.timebaseFromDurationSamples(self.samples, measureTime)
@@ -147,52 +126,41 @@ class Picoscope():
 
         # set channels and triggers
         setErrorCheck = self.setChannels()
-        if setErrorCheck == -1:
-            assert_pico_ok(self.setChA)
+        if setErrorCheck == -1: assert_pico_ok(self.setChA)
 
-    # helper function to convert an input voltage range to the index used in setChannel()
-    def voltageIndexFromRange(self, voltageRange):
-
-        # voltageLimits taken from API ps2000aSetChannel() documentation, they are hard coded in the picoscope
-        voltageLimits = [0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20]
-
-        try:
-            # get the first voltage that is above the voltageRange input
-            voltageLimit = next(v for v in voltageLimits if v >= voltageRange)
-        # next raises StopIteration if the criteria is not met. In that case print a warning and use the maximum range
-        except StopIteration:
-            print("Warning: Input voltageRange is greater than the maximum Picoscope range (" + str(voltageLimits[-1]) + " V). Voltage range is set to the maximum value, but be careful not to overload the scope!")
-            voltageLimit = voltageLimits[-1]
-
-        # now get the index of the voltageLimit, which is what actually gets passed to the scope
-        # Note that this is 1-indexed rather than 0, so +1 is added
-        voltageIndex = voltageLimits.index(voltageLimit) + 1
-
-        return voltageIndex
-
-    # helper function to run ps2000aSetChannel with the data on channel A and trigger on B
-    # return -1 and print error message for all other input
     def setChannels(self):
-
-        # input for ps2000aSetChannel is as follows:
-        # handle = chandle
-        # channel = 0 for A, 1 for B
-        # enabled = 1
-        # coupling type = ps2000a_DC = 1
-        # range = voltageIndex
-        # analogue offset = 0 V
-        # todo: look into analog offset for pulse-echo measurements
-        self.setChA = ps.ps2000aSetChannel(self.cHandle, 0, 1, 1, self.voltageIndex, self.voltageOffset)
-        self.setChB = ps.ps2000aSetChannel(self.cHandle, 1, 1, 1, 6, 0)
-        # Input for ps2000aSetTrigger is as follow:
-        # cHandle = cHandle
-        # Enable = 1
-        # Source = 0 for A, 1 for B
-        # Note on threshold: must be greater than 1024. 10000 chosen because it works, but this will vary depending on the voltage range
-        # Threshold = 10000 ADC counts
-        # Direction = ps2000a_Above = 0
-        # Delay = delayIntervals
-        # autoTrigger_ms = 1
+        '''    
+        helper function to run ps2000aSetChannel with the data on channel A and trigger on B
+        return -1 and print error message for all other input
+        
+        input for ps2000aSetChannel is as follows:
+        handle = chandle
+        channel = 0 for A, 1 for B, (old- A mux_com, B-trig)
+        enabled = 1
+        coupling type = ps2000a_DC = 1
+        range = voltageIndex
+        analogue offset = 0 V 
+        todo: look into analog offset for pulse-echo measurements
+        
+        old:
+        tran: TX -> M0_COM -> M0_switch0/1 ; start measuring when data/A -> M1_switch0/1 -> M1_COM -> chA
+        echo: TX -> M0_COM -> M0_switch0/1 ; start measuring when Trig/B -> M1_switch0/1 -> M0_COM -> TX -> RF -> M1_switch2  -> M1_COM -> chA
+        
+        Input for ps2000aSetTrigger is as follow:
+        cHandle = cHandle
+        Enable = 1
+        Source = 0 for A, 1 for B
+        Note on threshold: must be greater than 1024. 10000 chosen because it works, but this will vary depending on the voltage range
+        Threshold = 10000 ADC counts
+        Direction = ps2000a_Above = 0
+        Delay = delayIntervals
+        autoTrigger_ms = 1
+        
+        '''
+        # We set all offsets to 0 bc lowpass filter remove offsets.
+        # We set voltage cutoff to 0 bc pulser should deamplify signals to +-1 V. Maybe will need to tchange?
+        self.setChA = ps.ps2000aSetChannel(self.cHandle, 0, 1, 1, 6, 0) # transmission 
+        self.setChB = ps.ps2000aSetChannel(self.cHandle, 1, 1, 1, 6, 0) # pulse echo
         self.trigger = ps.ps2000aSetSimpleTrigger(self.cHandle, 1, 1, 10000, 0, self.delayIntervals, 10)
 
         #error check setting channels
@@ -203,28 +171,27 @@ class Picoscope():
             assert_pico_ok(self.trigger)
         return 0
 
-    # runPicoMeasurement runs a rapidblock measurement on the picoscope and returns the waveform data
-    # Runs measurement based on parameters in self.params. Inputs a multiplexer object, a direction, and a mode
-    #   If no multiplexer is used (multiplexer = None) these inputs are ignored. Otherwise, the multiplexer is configured
-    #   before running the experiment
-    # Returns an array of voltages and an array of times
     def runRapidBlock(self, multiplexer = None, mode = 'transmission', direction = 'forward'):
-
-        # configure multiplexer, if applicable
-        if multiplexer != None:
+        '''
+        runPicoMeasurement runs a rapidblock measurement on the picoscope and returns the waveform data
+        Runs measurement based on parameters in self.params. Inputs a multiplexer object, a direction, and a mode
+          If no multiplexer is used (multiplexer = None) these inputs are ignored. Otherwise, the multiplexer is configured
+          before running the experiment
+        Returns an array of voltages and an array of times
+        
+        
+        
+        '''
+        if multiplexer != None:        # configure multiplexer, if applicable
             multiplexer.setMuxConfiguration(mode, direction)
-            # add 1 ms sleep to ensure switches have changed
-            sleep(0.001)
+            sleep(0.001) # add 1 ms sleep to ensure switches have changed
+            
 
         # run setup first
         self.setupPicoMeasurement(mode, direction)
 
-        #TODO: add error checking here, need to assert that all necessary self.picoData fields are informed
-        #these include: cHandle, timebase, numberOfSamples, all channel and trigger statuses
         #Gather important parameters from self.picoData dict
-        cHandle = self.cHandle
-        timebase = self.timebase
-        samples = self.samples
+        #TODO: add error checking here, need to assert that all necessary self.picoData fields are informed. these include: cHandle, timebase, numberOfSamples, all channel and trigger statuses
         numberOfWaves = self.params['waves']
 
         #Create a c type for numberOfSamples that can be passed to the ps2000a functions
@@ -242,13 +209,10 @@ class Picoscope():
         self.setCaptures = ps.ps2000aSetNoOfCaptures(self.cHandle, numberOfWaves)
 
         #Error check set captures
-        if self.setCaptures == "PICO_OK":
-            pass
-        else:
-            # print("Error: Problem setting number of captures on picoscope: " + self.setCaptures)
-            assert_pico_ok(self.setCaptures)
+        if self.setCaptures == "PICO_OK": pass
+        else: assert_pico_ok(self.setCaptures)
 
-        #Set up memory buffers to receive data from channel B
+        #Set up memory buffers to receive data from channel B (trigger)
         bufferArrayChannelB = np.empty((numberOfWaves, self.samples), dtype = ctypes.c_int16)
         #Convert bufferArrayChannelB to a ctype
         bufferArrayChannelBCtype = np.ctypeslib.as_ctypes(bufferArrayChannelB)
@@ -336,25 +300,23 @@ class Picoscope():
         # return data all data
         return buffermVA, waveTime
 
-    # a wrapper for the runRapidBlock() and multiplexer functions that manages measurements based on direction and collectionMode
-    # uses the experimental parameters saved as self.params
-    # inputs a multiplexer object if params['multiplexer'] = True, otherwise defaults to None
-    # outputs a dict with keys labeling the data and values being arrays of time or voltage data
-    # this data dict can be fed directly into Database.writeData(dict) to save data
-    def runPicoMeasurement(self, multiplexer = None):
-
+    def runPicoMeasurement(self, multiplexer=None):
+        '''
+        a wrapper for the runRapidBlock() and multiplexer functions that manages measurements based on direction and collectionMode
+        uses the experimental parameters saved as self.params
+        inputs a multiplexer object if params['multiplexer'] = True, otherwise defaults to None
+        outputs a dict with keys labeling the data and values being arrays of time or voltage data
+        this data dict can be fed directly into Database.writeData(dict) to save data        
+        '''
         # gather collection mode and direction
         collectionMode = self.params['collectionMode']
         direction = self.params['collectionDirection']
 
         # first handle non-muliplexed case which do not need mode/direction appended to voltages
-        if multiplexer == None:
-            returnDict = self.autoRange(multiplexer, collectionMode, direction, ['voltage', 'time'])
-            return returnDict
+        if multiplexer == None: return self.autoRange(multiplexer, collectionMode, direction, ['voltage', 'time'])
 
         # now handle all the multiplexed cases
         else:
-
             # match all cases of collectionMode and direction and call self.autoRange for each combination
             # the resulting dicts with data are then merged by {**x, **y} and then returned
             match collectionMode:
@@ -432,18 +394,19 @@ class Picoscope():
         self.close = ps.ps2000aCloseUnit(self.cHandle)
         assert_pico_ok(self.close)
 
-    #A helper function to calculation the oscilloscope timebase based on desired measurement duration and number of samples
-    # Inputs are the numberOfSamples and the desired duration (in us)
-    # Returns a timebase integer that most closely follows the input and the timeInterval that corresponds to. numberOfSamples will not change, but duration may be rounded depending on possible timebases
-    #Calculates based on formula in p28 of picoscope2000a API for a 1 GS/s scope with 2 channels
     @staticmethod
     def timebaseFromDurationSamples(numberOfSamples, duration):
-
+        '''
+        A helper function to calculation the oscilloscope timebase based on desired measurement duration and number of samples
+        Inputs are the numberOfSamples and the desired duration (in us)
+        Returns a timebase integer that most closely follows the input and the timeInterval that corresponds to. numberOfSamples will not change, but duration may be rounded depending on possible timebases
+        Calculates based on formula in p28 of picoscope2000a API for a 1 GS/s scope with 2 channels
+        '''
         #First calculate a naive time interval (in ns) of measurement based on the inputs
         estimatedInterval = duration * 1000 / numberOfSamples
 
         #First handle cases where specified timeInterval is shorter than possible so the minimum timebase is used
-        if estimatedInterval < 2:
+        if estimatedInterval < 2: #TODO: either crop, or valueerror. Don't wanna waste memory
             actualInterval = 2
             print("Warning: Requested time interval is too short for picoscope. Defaulting to minimum timebase for 2 channels (2 ns)")
             print("Actual measurement duration for this timebase is " + str(numberOfSamples * actualInterval / 1000) + " us.")
@@ -451,7 +414,6 @@ class Picoscope():
 
         #Next handle intervals less than 8 ns, which use a different formula
         elif estimatedInterval < 8:
-
             #calculate the nearest timebase using the formulate base = floor(log2 (10**9 * interval))
             #math.floor is used instead of np.floor to make it return an int not a float
             timebase = math.floor(np.log2(estimatedInterval))
@@ -461,7 +423,6 @@ class Picoscope():
 
         #Handle case  where estimated interval is 8 ns to 30 seconds
         elif estimatedInterval < 30000000000:
-
             #Repeat above protocol but use second formula on p28 of API
             #Large numbers convert between seconds and nanoseconds and back again
             timebase = math.floor((125000000 * (estimatedInterval * (10**-9))) + 2)
@@ -474,29 +435,28 @@ class Picoscope():
             print("Warning: Requested time interval is too long for picoscope. Use a stopwatch instead.")
             return (2**32)-1, 34000000000
 
-    # a wrapper function to call the appropriate auto range function (if any)
-    # note: at this level, mode and direction must not be 'both' - that is decided when this is called from runPicoMeasurement()
-    # inputs are the mux object, mode and direction strings (cannot be 'both' at this level) and a list of strings used
-    #   as keys for the voltage, time in the return dict
-    # returns a dict with voltage, times, and gain/offset if needed
-    def autoRange(self, multiplexer, mode, direction, saveKeys : list):
 
-        autoRangeTrans = self.params['autoRange']
+    def autoRange(self, multiplexer, mode, direction, saveKeys : list):
+        '''    
+        a wrapper function to call the appropriate auto range function (if any)
+        note: at this level, mode and direction must not be 'both' - that is decided when this is called from runPicoMeasurement()
+        inputs are the mux object, mode and direction strings (cannot be 'both' at this level) and a list of strings used
+          as keys for the voltage, time in the return dict
+        returns a dict with voltage, times, and gain/offset if needed
+        '''
+        autoRangeTrans = self.params['autoRangeTrans']
         autoRangeEcho = self.params['autoRangeEcho']
         returnDict = {}
 
-        if (mode == 'transmission' and not autoRangeTrans) or (mode == 'echo' and not autoRangeEcho):
+        if (mode == 'transmission' and not autoRangeTrans) or (mode == 'echo' and not autoRangeEcho): 
             voltage, time = self.runRapidBlock(multiplexer, mode, direction)
 
-        elif mode == 'transmission':
-            voltage, time =  self.voltageRangeFinder(multiplexer, direction)
+        elif mode == 'transmission': voltage, time =  self.voltageRangeFinder(multiplexer, direction)
 
         elif mode == 'echo':
-
             # get the offset limits and optimize within those limits
             self.offsetMinMax = self.getOffsetRanges(1)
             voltage, time =  self.optimizeEchoRange(multiplexer, direction)
-
             # generate key names for the gain and voltage. direction.title() converts e.g. 'forward' to 'Forward'
             gainString = 'gain' + direction.title()
             offsetString = 'voltageOffset' + direction.title()
@@ -510,11 +470,12 @@ class Picoscope():
         returnDict[saveKeys[0]] = voltage
         returnDict[saveKeys[1]] = time
         return returnDict
-
-    # helper function to get the min/max offset for the given voltage range
-    # inputs the current voltage range of the picoscope, outputs a tuple of the min/max offset as python floats
+    
     def getOffsetRanges(self, voltageRange):
-
+        '''
+        helper function to get the min/max offset for the given voltage range
+        inputs the current voltage range of the picoscope, outputs a tuple of the min/max offset as python floats
+        '''
         # convert voltage range to index
         voltageIndex = self.voltageIndexFromRange(voltageRange)
 

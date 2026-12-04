@@ -1,8 +1,8 @@
 #Example usage of analysis functions
 
 # Analysis functions are contained in the files pickleJar.py and sqliteUtils.py
-import pickleJar as pj
-import sqliteUtils as squ
+import ultrasonicTesting.dataManagement.pickleJar as pj
+import ultrasonicTesting.dataManagement.sqliteUtils as squ
 import numpy as np
 from numpy import fft
 import os.path
